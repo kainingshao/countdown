@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>发言倒计时</title>
+<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，支持开始、暂停、继续和重置，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,500..800&display=swap">
+<style>
+:root{color-scheme:dark;--red:#d2002a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#0e0e0e;color:#fff;font:500 17px/1.5 Archivo,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow-x:clip}
+#fill{position:fixed;inset:0;background:var(--red);transform:scaleY(0);transform-origin:bottom}
+main{position:relative;min-height:100%;display:flex;flex-direction:column;justify-content:space-between;gap:20px;padding:clamp(18px,4vmin,44px) max(5vw,16px)}
+header,footer{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(20px,3vmin,28px);line-height:1.2;margin:0}
+.set{display:flex;gap:8px}
+button{font:inherit;font-weight:700;color:#fff;background:#0e0e0e;border:2px solid #fff;border-radius:4px;min-height:48px;padding:8px 18px;cursor:pointer;touch-action:manipulation}
+button[aria-pressed=true],#go{background:#fff;color:#0e0e0e}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#go,#reset{font-size:22px;min-height:64px;min-width:132px}
+#time{font-weight:800;font-stretch:112%;font-size:min(33vw,58vh);line-height:.9;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin-left:-.04em;white-space:nowrap}
+#msg{font-size:clamp(24px,5.5vw,60px);font-weight:800;line-height:1.2;min-height:1.2em;margin:16px 0 0}
+#note{margin:0;font-size:15px}
+#note:empty{display:none}
+#voice{border-color:transparent;text-decoration:underline;text-underline-offset:4px;background:none}
+</style>
+</head>
+<body>
+<div id="fill"></div>
+<main>
+  <header>
+    <h1>发言倒计时</h1>
+    <div class="set" role="group" aria-label="选择时长">
+      <button data-s="60">60秒</button><button data-s="90">90秒</button><button data-s="120">2分钟</button>
+    </div>
+  </header>
+  <div>
+    <div id="time" role="timer">1:00</div>
+    <p id="msg" role="status"></p>
+  </div>
+  <footer>
+    <div class="set"><button id="go">开始</button><button id="reset">重置</button></div>
+    <button id="voice">试听语音</button>
+    <p id="note" role="status"></p>
+  </footer>
+</main>
+<script>
+{
+const TEXT='时间到，请总结发言', $=i=>document.getElementById(i), presets=[...document.querySelectorAll('[data-s]')];
+const synth=window.speechSynthesis;
+let total=60, left=60000, end=0, state='idle', timer, lock, utter;
+try{const s=+localStorage.getItem('countdown-seconds');if([60,90,120].includes(s))total=s}catch{}
+
+function note(t){$('note').textContent=t}
+function speak(text,volume=1){
+  if(!synth){note('此浏览器不支持语音播报，请换用 Chrome、Edge 或 Safari。');return}
+  if(synth.speaking||synth.pending)synth.cancel();
+  synth.resume();
+  utter=new SpeechSynthesisUtterance(text); // 保留引用，避免播报中途被回收
+  utter.lang='zh-CN';utter.volume=volume;
+  const zh=synth.getVoices().filter(v=>/^(zh|cmn)/i.test(v.lang));
+  const v=zh.find(v=>/zh[-_](CN|Hans)/i.test(v.lang))||zh[0];
+  if(v)utter.voice=v;
+  if(volume){
+    note('');
+    utter.onerror=e=>{if(!/interrupted|canceled/.test(e.error))note('语音未能播放，请检查设备是否安装了中文语音。')};
+  }
+  synth.speak(utter);
+}
+async function awake(on){
+  try{
+    if(on){const l=await navigator.wakeLock.request('screen');if(state==='run'&&!lock)lock=l;else l.release()}
+    else{lock?.release();lock=null}
+  }catch{}
+}
+function draw(){
+  const s=Math.ceil(left/1000);
+  $('time').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  $('fill').style.transform=`scaleY(${1-left/total/1000})`;
+  $('go').textContent={idle:'开始',run:'暂停',pause:'继续',done:'再来一次'}[state];
+  const m=state==='done'?TEXT:state==='pause'?'已暂停':'';
+  if($('msg').textContent!==m)$('msg').textContent=m;
+  presets.forEach(b=>b.setAttribute('aria-pressed',+b.dataset.s===total));
+}
+function tick(){
+  left=Math.max(0,end-Date.now());
+  if(!left){clearInterval(timer);state='done';awake(false);speak(TEXT)}
+  draw();
+}
+function reset(){
+  clearInterval(timer);synth?.cancel();state='idle';left=total*1000;awake(false);draw();
+}
+function toggle(){
+  if(state==='run'){
+    tick();
+    if(state==='run'){clearInterval(timer);state='pause';awake(false);draw()}
+    return;
+  }
+  if(state==='done')reset();
+  if(state==='idle')speak('。',0); // 手机浏览器需在点击时先启用语音
+  state='run';end=Date.now()+left;timer=setInterval(tick,100);awake(true);draw();
+}
+presets.forEach(b=>b.onclick=()=>{total=+b.dataset.s;try{localStorage.setItem('countdown-seconds',total)}catch{}reset()});
+$('go').onclick=toggle;$('reset').onclick=reset;$('voice').onclick=()=>speak(TEXT);
+// 鼠标点击后移开焦点，让空格键始终控制开始/暂停
+document.addEventListener('click',e=>{if(e.detail)e.target.closest('button')?.blur()});
+document.addEventListener('keydown',e=>{
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();toggle()}
+  if(e.key.toLowerCase()==='r')reset();
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state==='run'){tick();lock=null;if(state==='run')awake(true)}});
+synth?.getVoices();
+reset();
+}
+</script>
+</body>
+</html>
