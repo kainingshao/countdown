@@ -6,4 +6,6 @@
 
 ## 部署
 
+合并到 `main` 后由 GitHub Actions 自动发布（需要仓库密钥 `CLOUDFLARE_API_TOKEN`）。手动部署：
+
     npx wrangler@4 deploy
