@@ -25,6 +25,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #note,#cmd{margin:0;font-size:15px}
 #cmd{width:100%}
 #cmd:empty{display:none}
+.hint{margin:0;width:100%;font-size:14px}
 #note:empty{display:none}
 #listen{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;width:100%;font-size:15px}
 #listen[hidden],#panel[hidden]{display:none}
@@ -53,6 +54,7 @@ meter{width:min(200px,40vw);height:16px}
     <div class="set"><button id="voice">试听语音</button><button id="more" aria-expanded="false" aria-controls="panel">设置</button></div>
     <div id="panel" hidden>
     <button id="mic" aria-pressed="false">话筒自动重开</button><button id="pass" aria-pressed="false">听到“过”重新计时</button>
+    <p class="hint">开启“过”指令时，现场话音会发给浏览器厂商做识别。</p>
     <div id="listen" hidden>
       <label>现场音量 <meter id="level" min="0" max="100" value="0"></meter></label>
       <label>安静门限 <input id="thr" type="range" min="3" max="80" value="8"></label>
@@ -146,7 +148,7 @@ const cmd=t=>{if($('cmd').textContent!==t)$('cmd').textContent=t};
 function listenStart(){
   if(!wantPass||recOn)return;
   recFailed=false;
-  try{rec.start();recOn=true;cmd('正在听“过”：现场话音会发给浏览器厂商做识别。')}catch{}
+  try{rec.start();recOn=true;cmd('')}catch{}
 }
 function passOn(){
   if(!Recognition){cmd('此浏览器不支持语音指令“过”。');return}
