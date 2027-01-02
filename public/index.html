@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>发言倒计时</title>
-<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，点时长即开始计时，支持暂停、继续和一键重新计时，默认用话筒在现场安静后自动重新开始，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
+<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，点时长即开始计时，说“过”可重新计时，支持暂停、继续和一键重新计时，默认用话筒在现场安静后自动重新开始，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,500..800&display=swap">
 <style>
 :root{color-scheme:dark;--red:#d2002a}
@@ -22,7 +22,9 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #go,#reset{font-size:22px;min-height:64px;min-width:132px}
 #time{font-weight:800;font-stretch:112%;font-size:min(33vw,58vh);line-height:.9;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin-left:-.04em;white-space:nowrap}
 #msg{font-size:clamp(24px,5.5vw,60px);font-weight:800;line-height:1.2;min-height:1.2em;margin:16px 0 0}
-#note{margin:0;font-size:15px}
+#note,#cmd{margin:0;font-size:15px}
+#cmd{width:100%}
+#cmd:empty{display:none}
 #note:empty{display:none}
 #listen{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;width:100%;font-size:15px}
 #listen[hidden],#panel[hidden]{display:none}
@@ -50,13 +52,14 @@ meter{width:min(200px,40vw);height:16px}
     <div class="set"><button id="go">开始</button><button id="reset">重置</button></div>
     <div class="set"><button id="voice">试听语音</button><button id="more" aria-expanded="false" aria-controls="panel">设置</button></div>
     <div id="panel" hidden>
-    <button id="mic" aria-pressed="false">话筒自动重开</button>
+    <button id="mic" aria-pressed="false">话筒自动重开</button><button id="pass" aria-pressed="false">听到“过”重新计时</button>
     <div id="listen" hidden>
       <label>现场音量 <meter id="level" min="0" max="100" value="0"></meter></label>
       <label>安静门限 <input id="thr" type="range" min="3" max="80" value="8"></label>
       <span id="hear" role="status"></span>
     </div>
     </div>
+    <p id="cmd" role="status"></p>
     <p id="note" role="status"></p>
   </footer>
 </main>
@@ -89,7 +92,7 @@ async function awake(on){
     else{lock?.release();lock=null}
   }catch{}
 }
-// 话筒只在本机测音量，不录音、不上传
+// 音量检测只在本机进行；语音指令另见下方，会用到浏览器的云端识别
 const QUIET=1000;
 let stream, ctx, monitor, listenAt=Infinity, quietSince=0, asking=false;
 try{const t=+localStorage.getItem('countdown-threshold');if(t)$('thr').value=t}catch{}
@@ -134,6 +137,37 @@ function announce(){
   const heard=()=>{listenAt=Date.now()+500};
   utter?.addEventListener('end',heard);utter?.addEventListener('error',heard);
 }
+// 语音指令“过”：浏览器的语音识别通常会把话音发给浏览器厂商的服务器
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec, wantPass=false, recOn=false, recFailed=false, lastPass=0;
+// 只认单独说出的“过”，避免“经过”“通过”“不过”误触发
+const isPass=text=>text.split(/[\s，。！？、,.!?]+/).some(w=>/^[嗯啊那我就]*[过過][过過了啦吧]*$/.test(w));
+const cmd=t=>{if($('cmd').textContent!==t)$('cmd').textContent=t};
+function listenStart(){
+  if(!wantPass||recOn)return;
+  recFailed=false;
+  try{rec.start();recOn=true;cmd('正在听“过”：现场话音会发给浏览器厂商做识别。')}catch{}
+}
+function passOn(){
+  if(!Recognition){cmd('此浏览器不支持语音指令“过”。');return}
+  if(!rec){
+    rec=new Recognition();rec.lang='zh-CN';rec.continuous=true;
+    rec.onresult=e=>{
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const r=e.results[i];
+        if(r.isFinal&&wantPass&&(state==='run'||state==='done')&&Date.now()-lastPass>2000&&isPass(r[0].transcript)){lastPass=Date.now();restart()}
+      }
+    };
+    rec.onerror=e=>{
+      if(e.error==='no-speech'||e.error==='aborted')return;
+      recFailed=true;
+      cmd(e.error==='network'?'语音识别连不上服务器，“过”暂时不可用。':'语音识别未能启动，请允许话筒权限后点一下页面。');
+    };
+    rec.onend=()=>{recOn=false;if(!recFailed)setTimeout(listenStart,300)};
+  }
+  wantPass=true;$('pass').setAttribute('aria-pressed','true');listenStart();
+}
+function passOff(){wantPass=false;rec?.abort();cmd('');$('pass').setAttribute('aria-pressed','false')}
 function draw(){
   const s=Math.ceil(left/1000);
   $('time').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
@@ -167,6 +201,8 @@ $('go').onclick=toggle;$('reset').onclick=restart;$('voice').onclick=()=>speak(T
 $('more').onclick=()=>{const open=$('panel').hidden;$('panel').hidden=!open;$('more').setAttribute('aria-expanded',open)};
 function saveMic(v){try{localStorage.setItem('countdown-mic',v)}catch{}}
 $('mic').onclick=()=>{if(stream){saveMic('0');micOff()}else{saveMic('1');micOn()}};
+$('pass').onclick=()=>{const on=!wantPass;try{localStorage.setItem('countdown-pass',on?'1':'0')}catch{}on?passOn():passOff()};
+for(const type of ['click','keydown'])document.addEventListener(type,()=>listenStart());
 // 页面加载时自动开启的话筒，部分浏览器要等首次点击或按键后才能开始测音量
 for(const type of ['click','keydown'])document.addEventListener(type,()=>{if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{})},true);
 $('thr').oninput=()=>{try{localStorage.setItem('countdown-threshold',$('thr').value)}catch{}};
@@ -182,6 +218,8 @@ synth?.getVoices();
 reset();
 let micPref;try{micPref=localStorage.getItem('countdown-mic')}catch{}
 if(micPref!=='0')micOn(); // 话筒自动重开默认开启
+let passPref;try{passPref=localStorage.getItem('countdown-pass')}catch{}
+if(passPref!=='0')passOn(); // 语音指令默认开启
 }
 </script>
 </body>
