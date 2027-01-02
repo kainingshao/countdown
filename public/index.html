@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>发言倒计时</title>
-<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，支持开始、暂停、继续和一键重新计时，可开启话筒在现场安静后自动重新开始，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
+<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，点时长即开始计时，支持暂停、继续和一键重新计时，可开启话筒在现场安静后自动重新开始，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,500..800&display=swap">
 <style>
 :root{color-scheme:dark;--red:#d2002a}
@@ -158,7 +158,7 @@ function toggle(){
   if(state==='idle')speak('。',0); // 手机浏览器需在点击时先启用语音
   state='run';end=Date.now()+left;timer=setInterval(tick,100);awake(true);draw();
 }
-presets.forEach(b=>b.onclick=()=>{total=+b.dataset.s;try{localStorage.setItem('countdown-seconds',total)}catch{}reset()});
+presets.forEach(b=>b.onclick=()=>{total=+b.dataset.s;try{localStorage.setItem('countdown-seconds',total)}catch{}restart()});
 $('go').onclick=toggle;$('reset').onclick=restart;$('voice').onclick=()=>speak(TEXT);
 $('mic').onclick=()=>stream?micOff():micOn();
 $('thr').oninput=()=>{try{localStorage.setItem('countdown-threshold',$('thr').value)}catch{}};
