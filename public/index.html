@@ -26,6 +26,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #cmd{width:100%}
 #cmd:empty{display:none}
 .hint{margin:0;width:100%;font-size:14px}
+#debug{width:100%}
+#log{margin:4px 0 0;padding:0;list-style:none;font-size:14px;overflow-wrap:anywhere;max-height:30vh;overflow-y:auto}
 #note:empty{display:none}
 #listen{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;width:100%;font-size:15px}
 #listen[hidden],#panel[hidden]{display:none}
@@ -55,6 +57,7 @@ meter{width:min(200px,40vw);height:16px}
     <div id="panel" hidden>
     <button id="mic" aria-pressed="false">话筒自动重开</button><button id="pass" aria-pressed="false">听到“过”重新计时</button>
     <p class="hint">开启“过”指令时，现场话音会发给浏览器厂商做识别。</p>
+    <div id="debug"><p class="hint">识别记录（调试用，最新的在上面，只显示在本页、不保存）</p><ol id="log"></ol></div>
     <div id="listen" hidden>
       <label>现场音量 <meter id="level" min="0" max="100" value="0"></meter></label>
       <label>安静门限 <input id="thr" type="range" min="3" max="80" value="8"></label>
@@ -145,6 +148,15 @@ let rec, wantPass=false, recOn=false, recFailed=false, lastPass=0;
 // 只认单独说出的“过”，避免“经过”“通过”“不过”误触发
 const isPass=text=>text.split(/[\s，。！？、,.!?]+/).some(w=>/^[嗯啊那我就]*[过過][过過了啦吧]*$/.test(w));
 const cmd=t=>{if($('cmd').textContent!==t)$('cmd').textContent=t};
+// 调试记录：同一句话识别中的文字原地更新，定稿后固定下来
+let live=null;
+function log(text,final=true){
+  const li=live||document.createElement('li');
+  li.textContent=new Date().toTimeString().slice(0,8)+' '+text;
+  if(!live)$('log').prepend(li);
+  live=final?null:li;
+  while($('log').children.length>30)$('log').lastChild.remove();
+}
 function listenStart(){
   if(!wantPass||recOn)return;
   recFailed=false;
@@ -156,16 +168,20 @@ function passOn(){
     rec=new Recognition();rec.lang='zh-CN';rec.continuous=true;
     rec.onresult=e=>{
       for(let i=e.resultIndex;i<e.results.length;i++){
-        const r=e.results[i];
-        if(r.isFinal&&wantPass&&(state==='run'||state==='done')&&Date.now()-lastPass>2000&&isPass(r[0].transcript)){lastPass=Date.now();restart()}
+        const r=e.results[i], text=r[0].transcript;
+        if(!r.isFinal){log('识别中：'+text,false);continue}
+        const hit=isPass(text), act=hit&&wantPass&&(state==='run'||state==='done')&&Date.now()-lastPass>2000;
+        log('结果：“'+text+'” → '+(act?'重新计时':hit?'听到“过”，但当前未在计时或刚触发过':'未匹配'));
+        if(act){lastPass=Date.now();restart()}
       }
     };
     rec.onerror=e=>{
+      live=null;log('识别错误：'+e.error);
       if(e.error==='no-speech'||e.error==='aborted')return;
       recFailed=true;
       cmd(e.error==='network'?'语音识别连不上服务器，“过”暂时不可用。':'语音识别未能启动，请允许话筒权限后点一下页面。');
     };
-    rec.onend=()=>{recOn=false;if(!recFailed)setTimeout(listenStart,300)};
+    rec.onend=()=>{recOn=false;live=null;log('识别中断'+(recFailed?'':'，自动重启'));if(!recFailed)setTimeout(listenStart,300)};
   }
   wantPass=true;$('pass').setAttribute('aria-pressed','true');listenStart();
 }
