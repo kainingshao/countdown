@@ -145,8 +145,11 @@ function announce(){
 // 语音指令“过”：浏览器的语音识别通常会把话音发给浏览器厂商的服务器
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec, wantPass=false, recOn=false, recFailed=false, lastPass=0;
-// 只认单独说出的“过”，避免“经过”“通过”“不过”误触发
-const isPass=text=>text.split(/[\s，。！？、,.!?]+/).some(w=>/^[嗯啊那我就]*[过過][过過了啦吧]*$/.test(w));
+// 句尾的“过”即触发；“经过”“通过”“不过”“说过”这类常见词除外
+const isPass=text=>text.split(/[\s，。！？、,.!?]+/).some(w=>{
+  const m=w.match(/^(.*?)[过過][过過了啦吧]*$/);
+  return !!m&&!/[经經通不超错錯难難路度说說讲講提看去做见見听聽吃想问問试試谈談聊用来來]$/.test(m[1]);
+});
 const cmd=t=>{if($('cmd').textContent!==t)$('cmd').textContent=t};
 // 调试记录：同一句话识别中的文字原地更新，定稿后固定下来
 let live=null;
