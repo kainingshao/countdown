@@ -8,6 +8,8 @@
 
 线上地址：https://countdown.play8.workers.dev
 
+安卓手机上两项同时开启时只用语音识别这一路：连续 3 秒没识别到说话声就重新开始（音量门限不起作用）。
+
 ## 部署
 
 合并到 `main` 后由 GitHub Actions 自动发布（需要仓库密钥 `CLOUDFLARE_API_TOKEN`）。手动部署：
