@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>发言倒计时</title>
-<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，点时长即开始计时，支持暂停、继续和一键重新计时，可开启话筒在现场安静后自动重新开始，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
+<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，点时长即开始计时，支持暂停、继续和一键重新计时，默认用话筒在现场安静后自动重新开始，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,500..800&display=swap">
 <style>
 :root{color-scheme:dark;--red:#d2002a}
@@ -98,7 +98,7 @@ async function micOn(){
   asking=true;
   try{
     ctx=new (window.AudioContext||window.webkitAudioContext)();
-    ctx.resume();
+    ctx.resume().catch(()=>{});
     stream=await navigator.mediaDevices.getUserMedia({audio:{autoGainControl:false}});
     const an=ctx.createAnalyser();an.fftSize=2048;
     ctx.createMediaStreamSource(stream).connect(an);
@@ -106,7 +106,7 @@ async function micOn(){
     const buf=new Float32Array(an.fftSize);
     quietSince=Date.now();
     monitor=setInterval(()=>{
-      if(ctx.state!=='running'){ctx.resume();quietSince=Date.now();return}
+      if(ctx.state!=='running'){ctx.resume().catch(()=>{});quietSince=Date.now();return}
       an.getFloatTimeDomainData(buf);
       const level=Math.min(100,Math.sqrt(buf.reduce((a,x)=>a+x*x,0)/buf.length)*500), now=Date.now();
       $('level').value=level;
@@ -160,7 +160,10 @@ function toggle(){
 }
 presets.forEach(b=>b.onclick=()=>{total=+b.dataset.s;try{localStorage.setItem('countdown-seconds',total)}catch{}restart()});
 $('go').onclick=toggle;$('reset').onclick=restart;$('voice').onclick=()=>speak(TEXT);
-$('mic').onclick=()=>stream?micOff():micOn();
+function saveMic(v){try{localStorage.setItem('countdown-mic',v)}catch{}}
+$('mic').onclick=()=>{if(stream){saveMic('0');micOff()}else{saveMic('1');micOn()}};
+// 页面加载时自动开启的话筒，部分浏览器要等首次点击或按键后才能开始测音量
+for(const type of ['click','keydown'])document.addEventListener(type,()=>{if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{})},true);
 $('thr').oninput=()=>{try{localStorage.setItem('countdown-threshold',$('thr').value)}catch{}};
 // 鼠标点击后移开焦点，让空格键始终控制开始/暂停
 document.addEventListener('click',e=>{if(e.detail)e.target.closest('button')?.blur()});
@@ -172,6 +175,8 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state==='run'){tick();lock=null;if(state==='run')awake(true)}});
 synth?.getVoices();
 reset();
+let micPref;try{micPref=localStorage.getItem('countdown-mic')}catch{}
+if(micPref!=='0')micOn(); // 话筒自动重开默认开启
 }
 </script>
 </body>
