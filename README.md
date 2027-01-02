@@ -8,6 +8,8 @@
 
 线上地址：https://countdown.play8.workers.dev
 
+安卓手机上这两项会抢话筒，只能开一个：默认只开“过”指令。
+
 ## 部署
 
 合并到 `main` 后由 GitHub Actions 自动发布（需要仓库密钥 `CLOUDFLARE_API_TOKEN`）。手动部署：

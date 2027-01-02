@@ -219,9 +219,19 @@ function toggle(){
 presets.forEach(b=>b.onclick=()=>{total=+b.dataset.s;try{localStorage.setItem('countdown-seconds',total)}catch{}restart()});
 $('go').onclick=toggle;$('reset').onclick=restart;$('voice').onclick=()=>speak(TEXT);
 $('more').onclick=()=>{const open=$('panel').hidden;$('panel').hidden=!open;$('more').setAttribute('aria-expanded',open)};
-function saveMic(v){try{localStorage.setItem('countdown-mic',v)}catch{}}
-$('mic').onclick=()=>{if(stream){saveMic('0');micOff()}else{saveMic('1');micOn()}};
-$('pass').onclick=()=>{const on=!wantPass;try{localStorage.setItem('countdown-pass',on?'1':'0')}catch{}on?passOn():passOff()};
+// 安卓手机上音量检测和语音识别会抢话筒，只能开一个
+const android=/Android/i.test(navigator.userAgent);
+const save=(k,v)=>{try{localStorage.setItem('countdown-'+k,v)}catch{}};
+$('mic').onclick=()=>{
+  if(stream){save('mic','0');micOff();return}
+  if(android&&wantPass){save('pass','0');passOff()}
+  save('mic','1');micOn();
+};
+$('pass').onclick=()=>{
+  if(wantPass){save('pass','0');passOff();return}
+  if(android&&stream){save('mic','0');micOff()}
+  save('pass','1');passOn();
+};
 for(const type of ['click','keydown'])document.addEventListener(type,()=>listenStart());
 // 页面加载时自动开启的话筒，部分浏览器要等首次点击或按键后才能开始测音量
 for(const type of ['click','keydown'])document.addEventListener(type,()=>{if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{})},true);
@@ -236,10 +246,12 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state==='run'){tick();lock=null;if(state==='run')awake(true)}});
 synth?.getVoices();
 reset();
-let micPref;try{micPref=localStorage.getItem('countdown-mic')}catch{}
-if(micPref!=='0')micOn(); // 话筒自动重开默认开启
-let passPref;try{passPref=localStorage.getItem('countdown-pass')}catch{}
-if(passPref!=='0')passOn(); // 语音指令默认开启
+let micPref, passPref;try{micPref=localStorage.getItem('countdown-mic');passPref=localStorage.getItem('countdown-pass')}catch{}
+// 默认两个都开启；安卓默认只开语音指令“过”
+const usePass=passPref!=='0';
+const useMic=android?micPref==='1'&&!(usePass&&Recognition):micPref!=='0';
+if(useMic)micOn();
+if(usePass&&!(android&&useMic))passOn();
 }
 </script>
 </body>
