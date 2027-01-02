@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>发言倒计时</title>
-<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，支持开始、暂停、继续和重置，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
+<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，支持开始、暂停、继续和一键重新计时，可开启话筒在现场安静后自动重新开始，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,500..800&display=swap">
 <style>
 :root{color-scheme:dark;--red:#d2002a}
@@ -24,6 +24,11 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #msg{font-size:clamp(24px,5.5vw,60px);font-weight:800;line-height:1.2;min-height:1.2em;margin:16px 0 0}
 #note{margin:0;font-size:15px}
 #note:empty{display:none}
+#listen{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;width:100%;font-size:15px}
+#listen[hidden]{display:none}
+#listen label{display:flex;gap:10px;align-items:center}
+#thr{accent-color:#fff;height:44px;width:min(200px,40vw)}
+meter{width:min(200px,40vw);height:16px}
 #voice{border-color:transparent;text-decoration:underline;text-underline-offset:4px;background:none}
 </style>
 </head>
@@ -42,7 +47,12 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
   </div>
   <footer>
     <div class="set"><button id="go">开始</button><button id="reset">重置</button></div>
-    <button id="voice">试听语音</button>
+    <div class="set"><button id="mic" aria-pressed="false">话筒自动重开</button><button id="voice">试听语音</button></div>
+    <div id="listen" hidden>
+      <label>现场音量 <meter id="level" min="0" max="100" value="0"></meter></label>
+      <label>安静门限 <input id="thr" type="range" min="3" max="80" value="15"></label>
+      <span id="hear" role="status"></span>
+    </div>
     <p id="note" role="status"></p>
   </footer>
 </main>
@@ -75,6 +85,51 @@ async function awake(on){
     else{lock?.release();lock=null}
   }catch{}
 }
+// 话筒只在本机测音量，不录音、不上传
+const QUIET=3000;
+let stream, ctx, monitor, listenAt=Infinity, quietSince=0, asking=false;
+try{const t=+localStorage.getItem('countdown-threshold');if(t)$('thr').value=t}catch{}
+function micOff(msg=''){
+  clearInterval(monitor);stream?.getTracks().forEach(t=>t.stop());ctx?.close();stream=ctx=null;
+  $('listen').hidden=true;$('mic').setAttribute('aria-pressed','false');note(msg);
+}
+async function micOn(){
+  if(asking)return;
+  asking=true;
+  try{
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    ctx.resume();
+    stream=await navigator.mediaDevices.getUserMedia({audio:{autoGainControl:false}});
+    const an=ctx.createAnalyser();an.fftSize=2048;
+    ctx.createMediaStreamSource(stream).connect(an);
+    stream.getAudioTracks()[0].onended=()=>micOff('话筒已断开。');
+    const buf=new Float32Array(an.fftSize);
+    quietSince=Date.now();
+    monitor=setInterval(()=>{
+      if(ctx.state!=='running'){ctx.resume();quietSince=Date.now();return}
+      an.getFloatTimeDomainData(buf);
+      const level=Math.min(100,Math.sqrt(buf.reduce((a,x)=>a+x*x,0)/buf.length)*500), now=Date.now();
+      $('level').value=level;
+      let t='';
+      if(state==='done'&&now>=listenAt){
+        if(level>=+$('thr').value)quietSince=now;
+        const rest=QUIET-(now-Math.max(quietSince,listenAt));
+        if(rest<=0)restart();
+        else t=Math.ceil(rest/1000)+' 秒安静后重新开始';
+      }
+      if($('hear').textContent!==t)$('hear').textContent=t;
+    },100);
+    $('listen').hidden=false;$('mic').setAttribute('aria-pressed','true');note('');
+  }catch{micOff('无法使用话筒，请在浏览器中允许话筒权限。')}
+  asking=false;
+}
+function announce(){
+  utter=null;speak(TEXT);
+  // 播报结束后才开始听，避免把自己的语音当成现场声音
+  listenAt=Date.now()+(utter?8000:0);
+  const heard=()=>{listenAt=Date.now()+500};
+  utter?.addEventListener('end',heard);utter?.addEventListener('error',heard);
+}
 function draw(){
   const s=Math.ceil(left/1000);
   $('time').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
@@ -86,12 +141,13 @@ function draw(){
 }
 function tick(){
   left=Math.max(0,end-Date.now());
-  if(!left){clearInterval(timer);state='done';awake(false);speak(TEXT)}
+  if(!left){clearInterval(timer);state='done';awake(false);announce()}
   draw();
 }
 function reset(){
   clearInterval(timer);synth?.cancel();state='idle';left=total*1000;awake(false);draw();
 }
+function restart(){reset();toggle()}
 function toggle(){
   if(state==='run'){
     tick();
@@ -103,13 +159,15 @@ function toggle(){
   state='run';end=Date.now()+left;timer=setInterval(tick,100);awake(true);draw();
 }
 presets.forEach(b=>b.onclick=()=>{total=+b.dataset.s;try{localStorage.setItem('countdown-seconds',total)}catch{}reset()});
-$('go').onclick=toggle;$('reset').onclick=reset;$('voice').onclick=()=>speak(TEXT);
+$('go').onclick=toggle;$('reset').onclick=restart;$('voice').onclick=()=>speak(TEXT);
+$('mic').onclick=()=>stream?micOff():micOn();
+$('thr').oninput=()=>{try{localStorage.setItem('countdown-threshold',$('thr').value)}catch{}};
 // 鼠标点击后移开焦点，让空格键始终控制开始/暂停
 document.addEventListener('click',e=>{if(e.detail)e.target.closest('button')?.blur()});
 document.addEventListener('keydown',e=>{
   if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();toggle()}
-  if(e.key.toLowerCase()==='r')reset();
+  if(e.key.toLowerCase()==='r')restart();
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state==='run'){tick();lock=null;if(state==='run')awake(true)}});
 synth?.getVoices();
