@@ -25,11 +25,12 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #note{margin:0;font-size:15px}
 #note:empty{display:none}
 #listen{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;width:100%;font-size:15px}
-#listen[hidden]{display:none}
+#listen[hidden],#panel[hidden]{display:none}
+#panel{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;width:100%}
 #listen label{display:flex;gap:10px;align-items:center}
 #thr{accent-color:#fff;height:44px;width:min(200px,40vw)}
 meter{width:min(200px,40vw);height:16px}
-#voice{border-color:transparent;text-decoration:underline;text-underline-offset:4px;background:none}
+#voice,#more{border-color:transparent;text-decoration:underline;text-underline-offset:4px;background:none}
 </style>
 </head>
 <body>
@@ -47,11 +48,14 @@ meter{width:min(200px,40vw);height:16px}
   </div>
   <footer>
     <div class="set"><button id="go">开始</button><button id="reset">重置</button></div>
-    <div class="set"><button id="mic" aria-pressed="false">话筒自动重开</button><button id="voice">试听语音</button></div>
+    <div class="set"><button id="voice">试听语音</button><button id="more" aria-expanded="false" aria-controls="panel">设置</button></div>
+    <div id="panel" hidden>
+    <button id="mic" aria-pressed="false">话筒自动重开</button>
     <div id="listen" hidden>
       <label>现场音量 <meter id="level" min="0" max="100" value="0"></meter></label>
       <label>安静门限 <input id="thr" type="range" min="3" max="80" value="8"></label>
       <span id="hear" role="status"></span>
+    </div>
     </div>
     <p id="note" role="status"></p>
   </footer>
@@ -160,6 +164,7 @@ function toggle(){
 }
 presets.forEach(b=>b.onclick=()=>{total=+b.dataset.s;try{localStorage.setItem('countdown-seconds',total)}catch{}restart()});
 $('go').onclick=toggle;$('reset').onclick=restart;$('voice').onclick=()=>speak(TEXT);
+$('more').onclick=()=>{const open=$('panel').hidden;$('panel').hidden=!open;$('more').setAttribute('aria-expanded',open)};
 function saveMic(v){try{localStorage.setItem('countdown-mic',v)}catch{}}
 $('mic').onclick=()=>{if(stream){saveMic('0');micOff()}else{saveMic('1');micOn()}};
 // 页面加载时自动开启的话筒，部分浏览器要等首次点击或按键后才能开始测音量
