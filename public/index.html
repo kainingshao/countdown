@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>发言倒计时</title>
-<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，支持开始、暂停、继续和重置，可开启话筒在现场安静后自动重新开始，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
+<meta name="claude:search" content="发言倒计时器 speech countdown timer。可选 60 秒、90 秒或 2 分钟，支持开始、暂停、继续和一键重新计时，可开启话筒在现场安静后自动重新开始，时间到后用中文语音播报“时间到，请总结发言”。黑色全屏页面配超大数字，红色随时间从底部升满屏幕。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,500..800&display=swap">
 <style>
 :root{color-scheme:dark;--red:#d2002a}
@@ -114,7 +114,7 @@ async function micOn(){
       if(state==='done'&&now>=listenAt){
         if(level>=+$('thr').value)quietSince=now;
         const rest=QUIET-(now-Math.max(quietSince,listenAt));
-        if(rest<=0){reset();toggle();}
+        if(rest<=0)restart();
         else t=Math.ceil(rest/1000)+' 秒安静后重新开始';
       }
       if($('hear').textContent!==t)$('hear').textContent=t;
@@ -147,6 +147,7 @@ function tick(){
 function reset(){
   clearInterval(timer);synth?.cancel();state='idle';left=total*1000;awake(false);draw();
 }
+function restart(){reset();toggle()}
 function toggle(){
   if(state==='run'){
     tick();
@@ -158,7 +159,7 @@ function toggle(){
   state='run';end=Date.now()+left;timer=setInterval(tick,100);awake(true);draw();
 }
 presets.forEach(b=>b.onclick=()=>{total=+b.dataset.s;try{localStorage.setItem('countdown-seconds',total)}catch{}reset()});
-$('go').onclick=toggle;$('reset').onclick=reset;$('voice').onclick=()=>speak(TEXT);
+$('go').onclick=toggle;$('reset').onclick=restart;$('voice').onclick=()=>speak(TEXT);
 $('mic').onclick=()=>stream?micOff():micOn();
 $('thr').oninput=()=>{try{localStorage.setItem('countdown-threshold',$('thr').value)}catch{}};
 // 鼠标点击后移开焦点，让空格键始终控制开始/暂停
@@ -166,7 +167,7 @@ document.addEventListener('click',e=>{if(e.detail)e.target.closest('button')?.bl
 document.addEventListener('keydown',e=>{
   if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();toggle()}
-  if(e.key.toLowerCase()==='r')reset();
+  if(e.key.toLowerCase()==='r')restart();
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state==='run'){tick();lock=null;if(state==='run')awake(true)}});
 synth?.getVoices();
