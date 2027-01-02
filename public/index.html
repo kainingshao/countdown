@@ -90,7 +90,7 @@ async function awake(on){
   }catch{}
 }
 // 话筒只在本机测音量，不录音、不上传
-const QUIET=3000;
+const QUIET=1000;
 let stream, ctx, monitor, listenAt=Infinity, quietSince=0, asking=false;
 try{const t=+localStorage.getItem('countdown-threshold');if(t)$('thr').value=t}catch{}
 function micOff(msg=''){
